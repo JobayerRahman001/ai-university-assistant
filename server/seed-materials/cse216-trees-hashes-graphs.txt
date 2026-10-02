@@ -1,0 +1,33 @@
+CSE216 Data Structures — Unit 2: Trees, Hash Tables and Graph Basics
+
+1. Trees
+
+A tree is a hierarchical data structure consisting of nodes connected by edges. Each node has a parent except the root. A binary tree is a tree in which every node has at most two children, called the left child and the right child. The height of a tree is the length of the longest path from the root to a leaf.
+
+A binary search tree (BST) keeps keys in sorted order: for every node, all keys in the left subtree are smaller and all keys in the right subtree are larger. Search, insertion and deletion in a balanced BST take O(log n) time in the worst case; in an unbalanced BST the operations degrade to O(n).
+
+Tree traversals: inorder traversal visits the left subtree, then the node, then the right subtree and yields sorted output for a BST. Preorder traversal visits the node first and is used to copy trees. Postorder traversal visits children first and is used to delete trees. Level-order traversal visits nodes level by level using a queue.
+
+An AVL tree is a self-balancing BST where the heights of the two child subtrees of every node differ by at most one. Rotations restore balance after insertion: a left rotation, a right rotation, and double rotations (left-right and right-left). A Red-Black tree is another balanced BST with color rules that guarantee the height is at most 2*log(n+1).
+
+A B-tree is a multiway balanced tree used in databases and file systems; every node can hold many keys, which keeps the tree shallow and reduces disk reads.
+
+2. Hash Tables
+
+A hash table stores key-value pairs and achieves average O(1) time for insertion, deletion and lookup. A hash function maps a key to an index in a bucket array. A collision occurs when two keys hash to the same index.
+
+Collision resolution techniques:
+- Separate chaining keeps a linked list of all entries that hash to the same index. The load factor alpha = n/m where n is the number of entries and m the number of buckets; keep alpha small (about 0.7 to 1) and rehash when exceeded.
+- Open addressing stores all entries inside the array itself. Linear probing checks the next slot, quadratic probing checks offsets 1, 4, 9, and double hashing uses a second hash function for the step size. Open addressing suffers from clustering; double hashing reduces primary clustering.
+
+A good hash function is deterministic, spreads keys uniformly, and is fast to compute. For strings, the polynomial rolling hash is common.
+
+3. Graphs
+
+A graph G = (V, E) consists of a set of vertices V and a set of edges E. A directed graph has ordered edges; an undirected graph has unordered edges. A weighted graph attaches a cost to each edge.
+
+Representations: an adjacency matrix uses an n by n boolean matrix, giving O(1) edge lookup and O(n^2) space. An adjacency list stores, for each vertex, the list of its neighbors, giving O(V + E) space and better performance for sparse graphs.
+
+Graph traversal: breadth-first search (BFS) explores vertices level by level with a queue and finds shortest paths in unweighted graphs. Depth-first search (DFS) explores as deep as possible with a stack or recursion and is the basis for cycle detection, topological sorting, and finding connected components.
+
+Dijkstra's algorithm computes single-source shortest paths on graphs with non-negative edge weights in O((V + E) log V) using a priority queue. The Bellman-Ford algorithm handles negative edge weights in O(V * E) and detects negative cycles.

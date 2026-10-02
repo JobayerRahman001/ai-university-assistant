@@ -1,0 +1,15 @@
+{
+  "name": "ai-university-assistant",
+  "version": "1.0.0",
+  "private": true,
+  "description": "AI University Assistant - full-stack academic platform with RAG-powered AI assistant",
+  "scripts": {
+    "dev:server": "npm --prefix server run dev",
+    "dev:client": "npm --prefix client run dev",
+    "build": "npm --prefix server run build && npm --prefix client run build",
+    "typecheck": "npm --prefix server run typecheck && npm --prefix client run typecheck",
+    "test": "npm --prefix server run test",
+    "seed": "npm --prefix server run seed",
+    "migrate": "npm --prefix server run migrate"
+  }
+}

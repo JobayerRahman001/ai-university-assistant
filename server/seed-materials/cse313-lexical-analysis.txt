@@ -1,0 +1,57 @@
+CSE313 Compiler Design — Lecture 3: Lexical Analysis
+
+1. The Role of the Lexical Analyzer
+
+Lexical analysis is the first phase of a compiler. It reads the input source code character by character and groups characters into meaningful sequences called lexemes. For each lexeme, the lexical analyzer produces a token of the form (token-name, attribute-value) that is passed to the next phase, the syntax analyzer or parser.
+
+The lexical analyzer is also called the scanner or the lexer. It interacts with the symbol table: when the lexer identifies an identifier, it stores the identifier in the symbol table and returns the symbol table entry as the attribute value of the token.
+
+Lexical analysis is separated from parsing for three main reasons. First, simplicity: the parser becomes simpler because lexical details such as comments and whitespace are removed. Second, efficiency: specialized buffering techniques make reading characters much faster inside the lexer. Third, portability: input-device-specific peculiarities are confined to the lexer.
+
+2. Tokens, Patterns and Lexemes
+
+A token is a pair consisting of a token name and an optional attribute value. Tokens are categories such as identifier, keyword, operator, and number. A pattern is a description of the form that the lexemes of a token may take; for identifiers the pattern is a letter followed by letters and digits. A lexeme is a concrete sequence of characters in the source code that matches the pattern for a token and is classified by the lexer as an instance of that token.
+
+Example: in the statement `position = initial + rate * 60`, the lexer produces:
+- id(position)
+- assign
+- id(initial)
+- plus
+- id(rate)
+- mult
+- num(60)
+
+Keywords such as `if`, `while`, and `return` are reserved words. They are recognized by the lexer exactly like identifiers and then looked up in a reserved-word table. Reserved words cannot be used as identifiers.
+
+3. Attributes of Tokens
+
+For tokens with more than one lexeme, the attribute value identifies the exact lexeme. Identifiers carry a pointer to their symbol table entry. Numeric constants carry their computed value. The token `id` has as attribute a pointer to the symbol table entry for the identifier. Punctuation tokens such as semicolon and comma need no attribute value.
+
+4. Lexical Errors
+
+A lexical error occurs when the lexer cannot classify the remaining input as any token, for example the character sequence `fi` when no identifier can start with a digit like `3abc`. Error recovery in the lexer uses panic mode recovery: the lexer deletes successive characters from the remaining input until it finds a well-formed token at the beginning of the remaining input.
+
+Other recovery actions are: delete one character from the remaining input, insert a missing character into the remaining input, replace a character by another character, and transpose two adjacent characters. These transformations are chosen by smallest distance first.
+
+5. Specification and Recognition of Tokens
+
+Tokens are specified using regular expressions. The basic building blocks are:
+- The empty string epsilon.
+- Union of two languages L and M, written L | M.
+- Concatenation LM.
+- The Kleene closure L*, zero or more concatenations of L.
+- The positive closure L+, one or more concatenations of L.
+
+A regular definition is a name given to a regular expression and reused in later expressions. For example, letter -> [a-zA-Z], digit -> [0-9], id -> letter (letter | digit)*.
+
+Recognition of tokens uses transition diagrams. A transition diagram is a stylized flowchart with states and edges labeled by characters. The lexer runs the transition diagram starting from the start state; when it reaches an accepting state it returns the corresponding token. The longest match rule says that the lexer always chooses the longest lexeme that matches any pattern.
+
+6. Finite Automata
+
+A finite automaton is a recognizer: it says yes or no to each possible input string. It has states and transitions. An accepting state is drawn as a double circle. Two important families are:
+- Nondeterministic finite automata (NFA), where several transitions out of a state can be labeled by the same symbol and transitions may be labeled by epsilon.
+- Deterministic finite automata (DFA), where for each state and each input symbol there is exactly one transition.
+
+Both NFAs and DFAs recognize exactly the regular languages. Every regular expression can be converted to an NFA by Thompson's construction. The subset construction converts an NFA to an equivalent DFA. The subset construction algorithm builds the DFA states as sets of NFA states and computes epsilon-closure and move operations.
+
+Lex, the classic lexical analyzer generator, compiles regular expressions into a DFA and generates C code for a table-driven lexer.
