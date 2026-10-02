@@ -17,6 +17,9 @@ export interface CourseRow {
   session_id: string | null;
   session_name: string | null;
   is_current_session: boolean;
+  is_personal?: boolean;
+  owner_id?: string | null;
+  university_id?: string | null;
   created_at: string;
 }
 
@@ -37,7 +40,10 @@ export async function getCourseOr404(db: DbAdapter, courseId: string): Promise<C
 }
 
 export function canManageCourse(user: AuthUser, course: CourseRow): boolean {
-  return user.role === 'admin' || (user.role === 'instructor' && course.instructor_id === user.id);
+  if (user.role === 'admin') return true;
+  // Personal courses belong to the student who created them.
+  if (course.is_personal === true && course.owner_id === user.id) return true;
+  return user.role === 'instructor' && course.instructor_id === user.id;
 }
 
 export function assertCanManageCourse(user: AuthUser, course: CourseRow): void {

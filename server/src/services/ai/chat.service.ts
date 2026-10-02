@@ -6,7 +6,7 @@ import { getEmbeddingProvider } from './embeddings.js';
 import { getLlmProvider, ProviderError, type ChatMessage } from './provider.js';
 import { buildRagContext, systemPromptFor, userPromptWithHistory } from './prompts.js';
 
-export type ChatMode = 'general' | 'course' | 'study';
+export type ChatMode = 'general' | 'course' | 'study' | 'mine';
 
 export interface MessageRow {
   id: string;
@@ -133,6 +133,11 @@ export async function handleChat(db: DbAdapter, user: { id: string; role: 'stude
   const userMessage = userMessageResult.rows[0];
   await db.query('UPDATE conversations SET updated_at = now() WHERE id = $1', [conversation.id]);
 
+  // My Academic Assistant: answers strictly from the student's own database data.
+  if (input.mode === 'mine') {
+    return handleMineTurn(db, conversation, userMessage, input);
+  }
+
   const chunks = await buildRetrieval(db, user.id, user.role, input.mode, input.courseId ?? null, input.message);
   const context = buildRagContext(chunks);
   const provider = getLlmProvider();
@@ -220,6 +225,12 @@ export async function* streamChat(
   );
   await db.query('UPDATE conversations SET updated_at = now() WHERE id = $1', [conversation.id]);
 
+  // My Academic Assistant: answers strictly from the student's own database data.
+  if (input.mode === 'mine') {
+    yield* streamMineTurn(db, conversation, input.message);
+    return;
+  }
+
   const chunks = await buildRetrieval(db, user.id, user.role, input.mode, input.courseId ?? null, input.message);
   const context = buildRagContext(chunks);
   const provider = getLlmProvider();
@@ -272,4 +283,247 @@ export function validateChatInput(input: ChatInput): void {
   if (input.mode === 'course' && !input.courseId && !input.conversationId) {
     throw unprocessable('Select a course for course assistant mode');
   }
+}
+
+// ─────────────────────────── My Academic Assistant ───────────────────────────
+// Answers questions like "What is my CGPA?" strictly from the student's own
+// database rows. The snapshot is built server-side from the authenticated user
+// id — it is structurally impossible for this mode to touch another student's
+// data. When no LLM is configured, answers are formatted deterministically.
+
+export interface AcademicSnapshot {
+  cgpa: number | null;
+  gradedCredits: number;
+  inProgressCredits: number;
+  courses: Array<{ code: string; title: string; credits: number; grade: string | null }>;
+  upcomingAssignments: Array<{ title: string; dueAt: string; courseCode: string }>;
+  overdueCount: number;
+  upcomingExams: Array<{ title: string; date: string; courseCode: string }>;
+  attendancePercent: number | null;
+}
+
+export async function buildAcademicSnapshot(db: DbAdapter, userId: string): Promise<AcademicSnapshot> {
+  const grades = await db.query<{ credits: number; points: number }>(
+    `SELECT c.credits, g.grade_point::float8 AS points
+     FROM grades g
+     JOIN enrollments e ON e.id = g.enrollment_id
+     JOIN courses c ON c.id = e.course_id
+     WHERE e.student_id = $1`,
+    [userId],
+  );
+  const totalPoints = grades.rows.reduce((acc, g) => acc + g.credits * g.points, 0);
+  const gradedCredits = grades.rows.reduce((acc, g) => acc + g.credits, 0);
+  const cgpa = gradedCredits > 0 ? Math.round((totalPoints / gradedCredits) * 100) / 100 : null;
+
+  const courseRows = await db.query<{ code: string; title: string; credits: number; letter: string | null }>(
+    `SELECT c.code, c.title, c.credits, g.letter
+     FROM enrollments e
+     JOIN courses c ON c.id = e.course_id
+     LEFT JOIN grades g ON g.enrollment_id = e.id
+     WHERE e.student_id = $1 AND e.status != 'dropped'
+     ORDER BY c.code`,
+    [userId],
+  );
+  const inProgress = await db.query<{ credits: number }>(
+    `SELECT COALESCE(sum(c.credits), 0)::int AS credits
+     FROM enrollments e JOIN courses c ON c.id = e.course_id
+     WHERE e.student_id = $1 AND e.status = 'active' AND NOT EXISTS (SELECT 1 FROM grades g WHERE g.enrollment_id = e.id)`,
+    [userId],
+  );
+
+  const upcomingAssignments = await db.query<{ title: string; due_at: string; course_code: string }>(
+    `SELECT a.title, a.due_at, c.code AS course_code
+     FROM assignments a
+     JOIN courses c ON c.id = a.course_id
+     JOIN enrollments e ON e.course_id = c.id AND e.student_id = $1 AND e.status != 'dropped'
+     LEFT JOIN submissions s ON s.assignment_id = a.id AND s.student_id = $1
+     WHERE a.due_at >= now() AND (s.status IS NULL OR s.status IN ('not_started','in_progress'))
+     ORDER BY a.due_at ASC LIMIT 6`,
+    [userId],
+  );
+  const overdue = await db.query<{ count: number }>(
+    `SELECT count(*)::int AS count
+     FROM assignments a
+     JOIN courses c ON c.id = a.course_id
+     JOIN enrollments e ON e.course_id = c.id AND e.student_id = $1 AND e.status != 'dropped'
+     LEFT JOIN submissions s ON s.assignment_id = a.id AND s.student_id = $1
+     WHERE a.due_at < now() AND (s.status IS NULL OR s.status IN ('not_started','in_progress'))`,
+    [userId],
+  );
+  const upcomingExams = await db.query<{ title: string; exam_date: string; course_code: string }>(
+    `SELECT x.title, x.exam_date, c.code AS course_code
+     FROM exams x JOIN courses c ON c.id = x.course_id
+     JOIN enrollments e ON e.course_id = c.id AND e.student_id = $1 AND e.status != 'dropped'
+     WHERE x.exam_date >= CURRENT_DATE ORDER BY x.exam_date ASC LIMIT 6`,
+    [userId],
+  );
+  const attendance = await db.query<{ status: string }>(
+    `SELECT a.status FROM attendance a
+     WHERE a.student_id = $1
+       AND a.course_id IN (SELECT course_id FROM enrollments WHERE student_id = $1 AND status != 'dropped')`,
+    [userId],
+  );
+  const attended = attendance.rows.filter((r) => r.status !== 'absent').length;
+  const attendancePercent = attendance.rows.length > 0 ? Math.round((attended / attendance.rows.length) * 1000) / 10 : null;
+
+  return {
+    cgpa,
+    gradedCredits,
+    inProgressCredits: inProgress.rows[0].credits,
+    courses: courseRows.rows.map((c) => ({ code: c.code, title: c.title, credits: c.credits, grade: c.letter ?? null })),
+    upcomingAssignments: upcomingAssignments.rows.map((a) => ({ title: a.title, dueAt: a.due_at, courseCode: a.course_code })),
+    overdueCount: overdue.rows[0].count,
+    upcomingExams: upcomingExams.rows.map((x) => ({ title: x.title, date: x.exam_date, courseCode: x.course_code })),
+    attendancePercent,
+  };
+}
+
+const MINE_SYSTEM_PROMPT = `You are the student's personal academic assistant inside the AI University Assistant platform.
+You are given the student's own academic data as JSON. Rules you must never break:
+- Answer questions about the student's academics using ONLY the provided JSON data.
+- NEVER invent courses, grades, deadlines, attendance numbers or any academic facts.
+- If the JSON does not contain the answer, say exactly that and suggest where they can add the data.
+- The data may be empty for a new student — say their workspace looks empty and suggest adding courses.
+- Be concise and use markdown.`;
+
+function formatDate(value: string): string {
+  return new Date(value).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+}
+
+/** Deterministic answer from the snapshot — used when no LLM provider is configured. */
+export function formatSnapshotAnswer(question: string, s: AcademicSnapshot): string {
+  const q = question.toLowerCase();
+  const lines: string[] = [];
+  const cgpaLine = `**CGPA:** ${s.cgpa !== null ? s.cgpa.toFixed(2) : '—'} (4.0 scale) · **Credits earned:** ${s.gradedCredits} · **In progress:** ${s.inProgressCredits}`;
+
+  if (/(cgpa|gpa)/.test(q)) {
+    lines.push(`Your current CGPA is **${s.cgpa !== null ? s.cgpa.toFixed(2) : 'not available yet'}** (4.0 scale), based on ${s.gradedCredits} earned credit(s).`);
+    lines.push('');
+    lines.push(cgpaLine);
+  } else if (/(credit)/.test(q)) {
+    lines.push(`You have earned **${s.gradedCredits} credit(s)** so far, with **${s.inProgressCredits} in progress**.`);
+  } else if (/(assignment|due|deadline|homework)/.test(q)) {
+    if (s.overdueCount > 0) lines.push(`⚠️ You have **${s.overdueCount} overdue** assignment(s).`);
+    if (s.upcomingAssignments.length === 0) {
+      lines.push('You have no upcoming assignment deadlines. 🎉');
+    } else {
+      lines.push('**Upcoming assignments:**');
+      for (const a of s.upcomingAssignments) lines.push(`- ${a.courseCode} — ${a.title} (due ${formatDate(a.dueAt)})`);
+    }
+  } else if (/(exam|midterm|final|quiz)/.test(q)) {
+    if (s.upcomingExams.length === 0) {
+      lines.push('No upcoming exams are scheduled.');
+    } else {
+      lines.push('**Upcoming exams:**');
+      for (const x of s.upcomingExams) lines.push(`- ${x.courseCode} — ${x.title} (${formatDate(x.date)})`);
+    }
+  } else if (/(attendance|present|absent)/.test(q)) {
+    lines.push(`Your overall attendance is **${s.attendancePercent !== null ? `${s.attendancePercent}%` : 'not recorded yet'}**.`);
+  } else if (/(course|class|enroll)/.test(q)) {
+    if (s.courses.length === 0) {
+      lines.push('Your workspace has no courses yet. Add your first course from the **My Courses** page, or import your academic data.');
+    } else {
+      lines.push('**Your courses:**');
+      for (const c of s.courses) lines.push(`- ${c.code} — ${c.title} (${c.credits} cr)${c.grade ? ` · grade ${c.grade}` : ''}`);
+    }
+  } else {
+    lines.push('Here is a summary of your academic data:');
+    lines.push('');
+    lines.push(cgpaLine);
+    lines.push(`**Attendance:** ${s.attendancePercent !== null ? `${s.attendancePercent}%` : 'no records'}`);
+    if (s.courses.length > 0) {
+      lines.push('');
+      lines.push('**Courses:** ' + s.courses.map((c) => c.code).join(', '));
+    }
+    if (s.upcomingAssignments.length > 0) {
+      lines.push('');
+      lines.push(`**Next deadline:** ${s.upcomingAssignments[0].courseCode} — ${s.upcomingAssignments[0].title} (${formatDate(s.upcomingAssignments[0].dueAt)})`);
+    }
+    if (s.upcomingExams.length > 0) {
+      lines.push('');
+      lines.push(`**Next exam:** ${s.upcomingExams[0].courseCode} — ${s.upcomingExams[0].title} (${formatDate(s.upcomingExams[0].date)})`);
+    }
+  }
+  lines.push('');
+  lines.push('> ℹ️ Based on your own academic data stored in the platform — not on uploaded documents and not on general AI knowledge.');
+  return lines.join('\n');
+}
+
+async function handleMineTurn(
+  db: DbAdapter,
+  conversation: ConversationRow,
+  userMessage: MessageRow,
+  input: ChatInput,
+): Promise<ChatResult> {
+  const snapshot = await buildAcademicSnapshot(db, conversation.user_id);
+  const provider = getLlmProvider();
+
+  let answer: string;
+  let answerMode: 'llm' | 'extractive';
+  if (provider) {
+    const messages: ChatMessage[] = [
+      { role: 'system', content: `${MINE_SYSTEM_PROMPT}\n\nStudent's academic data JSON:\n${JSON.stringify(snapshot)}` },
+      { role: 'user', content: input.message },
+    ];
+    try {
+      answer = await provider.complete(messages, { temperature: 0.2 });
+      answerMode = 'llm';
+    } catch (err) {
+      if (err instanceof ProviderError) {
+        throw serviceUnavailable(`The AI service is temporarily unavailable. Your conversation has been preserved. (${err.message})`);
+      }
+      throw err;
+    }
+  } else {
+    answer = formatSnapshotAnswer(input.message, snapshot);
+    answerMode = 'extractive';
+  }
+
+  const assistantMessageResult = await db.query<MessageRow>(
+    'INSERT INTO messages (conversation_id, role, content, sources) VALUES ($1, $2, $3, $4) RETURNING *',
+    [conversation.id, 'assistant', answer, JSON.stringify([])],
+  );
+  return { conversation, userMessage, assistantMessage: assistantMessageResult.rows[0], answerMode };
+}
+
+async function* streamMineTurn(
+  db: DbAdapter,
+  conversation: ConversationRow,
+  message: string,
+): AsyncGenerator<{ event: string; data: unknown }> {
+  const snapshot = await buildAcademicSnapshot(db, conversation.user_id);
+  const provider = getLlmProvider();
+
+  yield { event: 'meta', data: { conversationId: conversation.id, sources: [], answerMode: provider ? 'llm' : 'extractive' } };
+
+  let answer: string;
+  if (provider) {
+    const messages: ChatMessage[] = [
+      { role: 'system', content: `${MINE_SYSTEM_PROMPT}\n\nStudent's academic data JSON:\n${JSON.stringify(snapshot)}` },
+      { role: 'user', content: message },
+    ];
+    try {
+      let full = '';
+      for await (const delta of provider.stream(messages, { temperature: 0.2 })) {
+        full += delta;
+        yield { event: 'delta', data: { text: delta } };
+      }
+      answer = full || '(empty response)';
+    } catch (err) {
+      if (err instanceof ProviderError) {
+        yield { event: 'error', data: { message: `The AI service is temporarily unavailable. Your conversation has been preserved. (${err.message})` } };
+        return;
+      }
+      throw err;
+    }
+  } else {
+    answer = formatSnapshotAnswer(message, snapshot);
+    yield { event: 'delta', data: { text: answer } };
+  }
+
+  await db.query<MessageRow>(
+    'INSERT INTO messages (conversation_id, role, content, sources) VALUES ($1, $2, $3, $4)',
+    [conversation.id, 'assistant', answer, JSON.stringify([])],
+  );
+  yield { event: 'done', data: { messageId: 'mine', conversationId: conversation.id } };
 }

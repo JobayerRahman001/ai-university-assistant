@@ -141,7 +141,7 @@ export function gradeRoutes(db: DbAdapter): Router {
   /** Instructor/admin: assign a final letter grade for a student's enrollment. */
   router.post(
     '/',
-    requireRole('instructor', 'admin'),
+    requireAuth,
     validateBody(
       z.object({
         enrollmentId: z.string().uuid(),
@@ -157,6 +157,10 @@ export function gradeRoutes(db: DbAdapter): Router {
       if (enr.rows.length === 0) throw notFound('Enrollment not found');
       const course = await getCourseOr404(db, enr.rows[0].course_id);
       assertCanManageCourse(req.user!, course);
+      // Personal-course owners may only grade their own enrollment.
+      if (course.is_personal === true && enr.rows[0].student_id !== req.user!.id) {
+        throw forbidden('You can only set grades on your own enrollment in a personal course');
+      }
 
       await db.query(
         `INSERT INTO grades (enrollment_id, letter, grade_point, graded_by)

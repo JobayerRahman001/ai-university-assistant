@@ -55,7 +55,9 @@ export function courseRoutes(db: DbAdapter): Router {
           base = `${COURSE_SELECT} JOIN enrollments e ON e.course_id = c.id AND e.student_id = $1 AND e.status != 'dropped'`;
           params.push(user.id);
         } else {
-          base = `${COURSE_SELECT} WHERE 1=1`;
+          // Browsing never exposes other students' personal courses.
+          base = `${COURSE_SELECT} WHERE (c.is_personal = false OR c.owner_id = $1)`;
+          params.push(user.id);
         }
       } else if (user.role === 'instructor') {
         const scope = req.query.scope === 'all' ? 'all' : 'teaching';
@@ -63,7 +65,8 @@ export function courseRoutes(db: DbAdapter): Router {
           base = `${COURSE_SELECT} WHERE c.instructor_id = $1`;
           params.push(user.id);
         } else {
-          base = `${COURSE_SELECT} WHERE 1=1`;
+          base = `${COURSE_SELECT} WHERE (c.is_personal = false OR c.owner_id = $1)`;
+          params.push(user.id);
         }
       } else {
         base = `${COURSE_SELECT} WHERE 1=1`;
@@ -92,12 +95,47 @@ export function courseRoutes(db: DbAdapter): Router {
 
   router.post(
     '/',
-    requireRole('instructor', 'admin'),
+    requireAuth,
     validateBody(courseSchema),
     asyncHandler(async (req, res) => {
       const body = req.body;
-      const instructorId = body.instructorId ?? (req.user!.role === 'instructor' ? req.user!.id : null);
-      if (req.user!.role === 'instructor' && body.instructorId && body.instructorId !== req.user!.id) {
+      const user = req.user!;
+
+      // Students create PERSONAL courses: no instructor, no session, auto-enrolled,
+      // scoped to their university. Ownership is derived server-side, never from the client.
+      if (user.role === 'student') {
+        const dup = await db.query('SELECT id FROM courses WHERE code = $1 AND is_personal = true AND owner_id = $2', [
+          body.code,
+          user.id,
+        ]);
+        if (dup.rows.length > 0) throw conflict(`You already have a personal course with code ${body.code}`);
+        const uni = await db.query<{ university_id: string | null }>('SELECT university_id FROM users WHERE id = $1', [user.id]);
+        const created = await db.transaction(async (tx) => {
+          const { rows } = await tx.query<{ id: string }>(
+            `INSERT INTO courses (code, title, credits, description, syllabus, schedule, instructor_id, session_id, university_id, is_personal, owner_id)
+             VALUES ($1, $2, $3, $4, $5, $6, NULL, NULL, $7, true, $8) RETURNING *`,
+            [
+              body.code,
+              body.title,
+              body.credits,
+              body.description ?? null,
+              body.syllabus ?? null,
+              body.schedule ? JSON.stringify(body.schedule) : null,
+              uni.rows[0]?.university_id ?? null,
+              user.id,
+            ],
+          );
+          const course = rows[0];
+          await tx.query('INSERT INTO enrollments (student_id, course_id) VALUES ($1, $2)', [user.id, course.id]);
+          return course;
+        });
+        await audit(db, user.id, 'course.create_personal', 'course', created.id, { code: body.code }, req.ip);
+        res.status(201).json({ course: created });
+        return;
+      }
+
+      const instructorId = body.instructorId ?? (user.role === 'instructor' ? user.id : null);
+      if (user.role === 'instructor' && body.instructorId && body.instructorId !== user.id) {
         throw forbidden('Instructors can only create courses assigned to themselves');
       }
       if (body.code) {
@@ -107,9 +145,10 @@ export function courseRoutes(db: DbAdapter): Router {
         ]);
         if (dup.rows.length > 0) throw conflict(`Course ${body.code} already exists${body.sessionId ? ' in this session' : ''}`);
       }
+      const uni = await db.query<{ university_id: string | null }>('SELECT university_id FROM users WHERE id = $1', [user.id]);
       const { rows } = await db.query<{ id: string }>(
-        `INSERT INTO courses (code, title, credits, description, syllabus, schedule, department_id, instructor_id, session_id)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING *`,
+        `INSERT INTO courses (code, title, credits, description, syllabus, schedule, department_id, instructor_id, session_id, university_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING *`,
         [
           body.code,
           body.title,
@@ -120,9 +159,10 @@ export function courseRoutes(db: DbAdapter): Router {
           body.departmentId ?? null,
           instructorId,
           body.sessionId ?? null,
+          body.universityId ?? uni.rows[0]?.university_id ?? null,
         ],
       );
-      await audit(db, req.user!.id, 'course.create', 'course', rows[0].id, { code: body.code }, req.ip);
+      await audit(db, user.id, 'course.create', 'course', rows[0].id, { code: body.code }, req.ip);
       res.status(201).json({ course: rows[0] });
     }),
   );
@@ -133,6 +173,10 @@ export function courseRoutes(db: DbAdapter): Router {
     asyncHandler(async (req, res) => {
       const user = req.user!;
       const course = await getCourseOr404(db, req.params.id);
+      // Personal courses are hidden from everyone except the owner (and admins).
+      if (course.is_personal === true && course.owner_id !== user.id && user.role !== 'admin') {
+        throw notFound('Course not found');
+      }
       const counts = await db.query<{ students: number; assignments: number; exams: number; documents: number }>(
         `SELECT
            (SELECT count(*)::int FROM enrollments e WHERE e.course_id = $1 AND e.status != 'dropped') AS students,

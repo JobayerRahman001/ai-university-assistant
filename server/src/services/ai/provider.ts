@@ -1,7 +1,7 @@
 import { config } from '../../config.js';
 import { serviceUnavailable } from '../../utils/errors.js';
 import { logger } from '../../utils/logger.js';
-import { getEmbeddingModelName } from './embeddings.js';
+import { getEmbeddingModelName, getEmbeddingProvider } from './embeddings.js';
 
 export interface ChatMessage {
   role: 'system' | 'user' | 'assistant';
@@ -146,6 +146,70 @@ export function aiStatus(): { llmConfigured: boolean; chatModel: string | null; 
     chatModel: provider?.model ?? null,
     embeddingModel: getEmbeddingModelName(),
   };
+}
+
+// ─────────────────────────── Diagnostics (admin) ───────────────────────────
+
+export interface AiConnectionTestResult {
+  ok: boolean;
+  reason?: 'not_configured';
+  chatOk?: boolean;
+  embeddingOk?: boolean;
+  embeddingProvider?: string;
+  latencyMs?: number;
+  error?: string;
+  testedAt: string;
+}
+
+let cachedTest: AiConnectionTestResult | null = null;
+let cachedTestAt = 0;
+const TEST_CACHE_MS = 5 * 60 * 1000;
+
+/** Performs a REAL 1-token chat ping + 1 embedding call against the configured provider. */
+export async function testAiConnection(force = false): Promise<AiConnectionTestResult> {
+  if (!force && cachedTest && Date.now() - cachedTestAt < TEST_CACHE_MS) return cachedTest;
+  const testedAt = new Date().toISOString();
+  const provider = getLlmProvider();
+  if (!provider) {
+    cachedTest = { ok: false, reason: 'not_configured', embeddingProvider: getEmbeddingProvider().name, testedAt };
+    cachedTestAt = Date.now();
+    return cachedTest;
+  }
+  const start = Date.now();
+  let chatOk = false;
+  let embeddingOk = false;
+  let error: string | undefined;
+  try {
+    await provider.complete([{ role: 'user', content: 'Reply with the single word: ok' }], { maxTokens: 5 });
+    chatOk = true;
+  } catch (err) {
+    error = err instanceof Error ? err.message : String(err);
+  }
+  try {
+    await getEmbeddingProvider().embed(['connection test']);
+    embeddingOk = true;
+  } catch (err) {
+    if (!error) error = err instanceof Error ? err.message : String(err);
+  }
+  cachedTest = {
+    ok: chatOk,
+    chatOk,
+    embeddingOk,
+    embeddingProvider: getEmbeddingProvider().name,
+    latencyMs: Date.now() - start,
+    error,
+    testedAt,
+  };
+  cachedTestAt = Date.now();
+  return cachedTest;
+}
+
+export function aiBaseUrlHost(): string | null {
+  try {
+    return new URL(config.ai.baseUrl).host;
+  } catch {
+    return null;
+  }
 }
 
 export function requireLlmProvider(): LlmProvider {

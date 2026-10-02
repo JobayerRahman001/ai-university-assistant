@@ -2,10 +2,10 @@ import { Router } from 'express';
 import { z } from 'zod';
 import type { DbAdapter } from '../db/adapter.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
-import { requireAuth } from '../middleware/auth.js';
+import { requireAuth, requireRole } from '../middleware/auth.js';
 import { validateBody, validateParams, validateQuery } from '../middleware/validate.js';
 import { aiLimiter } from '../middleware/rateLimit.js';
-import { aiStatus } from '../services/ai/provider.js';
+import { aiStatus, testAiConnection, aiBaseUrlHost } from '../services/ai/provider.js';
 import {
   handleChat,
   streamChat,
@@ -25,6 +25,15 @@ export function aiRoutes(db: DbAdapter): Router {
   router.get('/status', (_req, res) => {
     res.json(aiStatus());
   });
+
+  // Admin-only AI diagnostics — never exposes the API key.
+  router.get('/diagnostics', requireAuth, requireRole('admin'), (_req, res) => {
+    res.json({ ...aiStatus(), baseUrlHost: aiBaseUrlHost() });
+  });
+
+  router.post('/diagnostics/test', requireAuth, requireRole('admin'), asyncHandler(async (_req, res) => {
+    res.json(await testAiConnection(true));
+  }));
 
   // ─────────────────────────── Conversations ───────────────────────────
 

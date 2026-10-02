@@ -45,8 +45,19 @@ export const config = {
   ai: {
     apiKey: process.env.AI_API_KEY ?? '',
     baseUrl: (process.env.AI_BASE_URL ?? 'https://api.openai.com/v1').replace(/\/$/, ''),
-    chatModel: process.env.AI_CHAT_MODEL ?? 'gpt-4o-mini',
-    embeddingModel: process.env.AI_EMBEDDING_MODEL ?? 'text-embedding-3-small',
+    // AI_MODEL / EMBEDDING_MODEL are accepted aliases of the longer names.
+    chatModel: process.env.AI_CHAT_MODEL ?? process.env.AI_MODEL ?? 'gpt-4o-mini',
+    embeddingModel: process.env.AI_EMBEDDING_MODEL ?? process.env.EMBEDDING_MODEL ?? 'text-embedding-3-small',
+  },
+  appUrl: (process.env.APP_URL ?? 'http://localhost:5173').replace(/\/$/, ''),
+  email: {
+    // 'console' = development provider: verification links are logged to the
+    // server console (and returned in the API response for the dev journey).
+    // 'resend' = production HTTP provider; requires EMAIL_API_KEY. Delivery is
+    // never faked: an unconfigured production provider fails loudly.
+    provider: (process.env.EMAIL_PROVIDER ?? 'console') as 'console' | 'resend',
+    from: process.env.EMAIL_FROM ?? 'AI University Assistant <onboarding@resend.dev>',
+    apiKey: process.env.EMAIL_API_KEY ?? '',
   },
 };
 

@@ -12,6 +12,8 @@ export interface UserRow {
   role: Role;
   is_active: boolean;
   created_at: string;
+  email_verified?: boolean;
+  onboarding_completed?: boolean;
   student_number?: string | null;
   department_id?: string | null;
   department_name?: string | null;
@@ -27,6 +29,8 @@ export function serializeUser(row: UserRow) {
     fullName: row.full_name,
     role: row.role,
     isActive: row.is_active !== false,
+    emailVerified: row.email_verified === true,
+    onboardingCompleted: row.onboarding_completed === true,
     createdAt: row.created_at,
     studentNumber: row.student_number ?? null,
     departmentId: row.department_id ?? null,
@@ -39,6 +43,7 @@ export function serializeUser(row: UserRow) {
 
 const USER_WITH_PROFILE_SQL = `
   SELECT u.id, u.email, u.full_name, u.role, u.is_active, u.created_at,
+         u.email_verified, u.onboarding_completed,
          s.student_number, s.department_id, s.enrollment_year, d.name AS department_name,
          i.title AS instructor_title, i.office
   FROM users u

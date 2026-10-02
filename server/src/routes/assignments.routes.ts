@@ -82,7 +82,7 @@ export function assignmentRoutes(db: DbAdapter): Router {
 
   router.post(
     '/',
-    requireRole('instructor', 'admin'),
+    requireAuth,
     validateBody(assignmentSchema),
     asyncHandler(async (req, res) => {
       const course = await getCourseOr404(db, req.body.courseId);
@@ -111,7 +111,7 @@ export function assignmentRoutes(db: DbAdapter): Router {
 
   router.patch(
     '/:id',
-    requireRole('instructor', 'admin'),
+    requireAuth,
     validateParams(z.object({ id: z.string().uuid() })),
     validateBody(assignmentSchema.omit({ courseId: true }).partial()),
     asyncHandler(async (req, res) => {
@@ -132,7 +132,7 @@ export function assignmentRoutes(db: DbAdapter): Router {
 
   router.delete(
     '/:id',
-    requireRole('instructor', 'admin'),
+    requireAuth,
     validateParams(z.object({ id: z.string().uuid() })),
     asyncHandler(async (req, res) => {
       const existing = await db.query('SELECT a.id, c.instructor_id FROM assignments a JOIN courses c ON c.id = a.course_id WHERE a.id = $1', [
@@ -185,7 +185,7 @@ export function assignmentRoutes(db: DbAdapter): Router {
 
   router.get(
     '/:id/submissions',
-    requireRole('instructor', 'admin'),
+    requireAuth,
     validateParams(z.object({ id: z.string().uuid() })),
     asyncHandler(async (req, res) => {
       const assignment = await db.query<{ id: string; course_id: string }>('SELECT id, course_id FROM assignments WHERE id = $1', [
@@ -211,7 +211,7 @@ export function assignmentRoutes(db: DbAdapter): Router {
 
   router.patch(
     '/submissions/:id/grade',
-    requireRole('instructor', 'admin'),
+    requireAuth,
     validateParams(z.object({ id: z.string().uuid() })),
     validateBody(z.object({ grade: z.number().min(0).max(1000), feedback: z.string().trim().max(5000).optional() })),
     asyncHandler(async (req, res) => {

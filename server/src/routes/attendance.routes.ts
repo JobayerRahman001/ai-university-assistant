@@ -8,7 +8,7 @@ import { getCourseOr404, assertCanManageCourse, assertEnrolled } from '../servic
 import { attendancePercent, isBelowThreshold, type AttendanceStatus } from '../services/attendance.service.js';
 import { notifications } from '../services/notifications.service.js';
 import { config } from '../config.js';
-import { notFound } from '../utils/errors.js';
+import { notFound, forbidden } from '../utils/errors.js';
 
 const recordSchema = z.object({
   courseId: z.string().uuid(),
@@ -108,15 +108,31 @@ export function attendanceRoutes(db: DbAdapter): Router {
     }),
   );
 
-  /** Instructor/admin: record attendance for a class session (upsert). Warns students below threshold. */
+  /** Course managers (instructors/admins/personal owners) record attendance (upsert). Warns below threshold. */
   router.post(
     '/',
-    requireRole('instructor', 'admin'),
+    requireAuth,
     validateBody(recordSchema),
     asyncHandler(async (req, res) => {
       const course = await getCourseOr404(db, req.body.courseId);
       assertCanManageCourse(req.user!, course);
-      const { sessionDate, entries } = req.body;
+      const { sessionDate } = req.body;
+
+      // Personal-course owners record their own attendance only. Instructors can
+      // only record for students actually enrolled in the course.
+      let entries: Array<{ studentId: string; status: string }>;
+      if (course.is_personal === true) {
+        entries = [{ studentId: req.user!.id, status: req.body.entries[0]?.status ?? 'present' }];
+      } else {
+        entries = req.body.entries;
+        for (const entry of entries) {
+          const enrolled = await db.query(
+            "SELECT id FROM enrollments WHERE student_id = $1 AND course_id = $2 AND status != 'dropped'",
+            [entry.studentId, course.id],
+          );
+          if (enrolled.rows.length === 0) throw forbidden('Attendance can only be recorded for enrolled students');
+        }
+      }
 
       for (const entry of entries) {
         await db.query(

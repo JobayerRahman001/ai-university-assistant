@@ -60,7 +60,7 @@ export function examRoutes(db: DbAdapter): Router {
 
   router.post(
     '/',
-    requireRole('instructor', 'admin'),
+    requireAuth,
     validateBody(examSchema),
     asyncHandler(async (req, res) => {
       const course = await getCourseOr404(db, req.body.courseId);
@@ -97,7 +97,7 @@ export function examRoutes(db: DbAdapter): Router {
 
   router.patch(
     '/:id',
-    requireRole('instructor', 'admin'),
+    requireAuth,
     validateParams(z.object({ id: z.string().uuid() })),
     validateBody(examSchema.omit({ courseId: true }).partial()),
     asyncHandler(async (req, res) => {
@@ -118,7 +118,7 @@ export function examRoutes(db: DbAdapter): Router {
 
   router.delete(
     '/:id',
-    requireRole('instructor', 'admin'),
+    requireAuth,
     validateParams(z.object({ id: z.string().uuid() })),
     asyncHandler(async (req, res) => {
       const existing = await db.query('SELECT x.id, c.instructor_id FROM exams x JOIN courses c ON c.id = x.course_id WHERE x.id = $1', [
