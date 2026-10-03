@@ -92,7 +92,7 @@ export function aiRoutes(db: DbAdapter): Router {
     validateBody(
       z.object({
         conversationId: z.string().uuid().optional(),
-        mode: z.enum(['general', 'course', 'study']).default('general'),
+        mode: z.enum(['general', 'course', 'study', 'mine']).default('general'),
         courseId: z.string().uuid().nullable().optional(),
         message: z.string().trim().min(1).max(8000),
       }),
@@ -111,7 +111,7 @@ export function aiRoutes(db: DbAdapter): Router {
     validateBody(
       z.object({
         conversationId: z.string().uuid().optional(),
-        mode: z.enum(['general', 'course', 'study']).default('general'),
+        mode: z.enum(['general', 'course', 'study', 'mine']).default('general'),
         courseId: z.string().uuid().nullable().optional(),
         message: z.string().trim().min(1).max(8000),
       }),

@@ -250,6 +250,11 @@ export function courseRoutes(db: DbAdapter): Router {
     validateParams(z.object({ id: z.string().uuid() })),
     asyncHandler(async (req, res) => {
       const course = await getCourseOr404(db, req.params.id);
+      // Personal courses are hidden from everyone except the owner — enrollment
+      // is the gate for every downstream read path, so block it here (404).
+      if (course.is_personal === true && course.owner_id !== req.user!.id && req.user!.role !== 'admin') {
+        throw notFound('Course not found');
+      }
       const existing = await db.query('SELECT id, status FROM enrollments WHERE student_id = $1 AND course_id = $2', [
         req.user!.id,
         course.id,

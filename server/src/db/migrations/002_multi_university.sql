@@ -108,3 +108,26 @@ WHERE university_id IS NULL;
 
 UPDATE users SET university_id = (SELECT id FROM universities WHERE name = 'Demo University')
 WHERE university_id IS NULL;
+
+-- ─────────────────────────── First supported university ───────────────────────────
+-- Directory-level facts only (name/country/city). No policies, catalogs,
+-- student records or integrations are claimed. Programs are community-suggested
+-- (is_official = false) until verified.
+
+INSERT INTO universities (name, short_name, country, city, status)
+SELECT 'Independent University, Bangladesh', 'IUB', 'Bangladesh', 'Dhaka', 'active'
+WHERE NOT EXISTS (SELECT 1 FROM universities WHERE name = 'Independent University, Bangladesh');
+
+INSERT INTO programs (university_id, name, degree_type, is_official)
+SELECT u.id, v.name, v.degree_type, false
+FROM universities u
+CROSS JOIN (VALUES
+  ('BSc in Computer Science and Engineering (community-suggested)', 'BSc'),
+  ('BSc in Electrical and Electronic Engineering (community-suggested)', 'BSc'),
+  ('BBA (community-suggested)', 'BBA'),
+  ('MBA (community-suggested)', 'MBA')
+) AS v(name, degree_type)
+WHERE u.name = 'Independent University, Bangladesh'
+  AND NOT EXISTS (
+    SELECT 1 FROM programs p WHERE p.university_id = u.id AND p.name = v.name
+  );

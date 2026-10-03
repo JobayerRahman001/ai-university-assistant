@@ -112,7 +112,7 @@ async function importConfirmed(
         errors.push(`Row ${row.rowNumber}: ${row.errors.join('; ')}`);
         continue;
       }
-      const existing = await db.query<{ id: string; enrollment_id: string | null; grade: string | null }>(
+      const existing = await tx.query<{ id: string; enrollment_id: string | null; grade: string | null }>(
         `SELECT c.id,
                 e.id AS enrollment_id,
                 g.letter AS grade

@@ -4,6 +4,7 @@ import { createTestContext, closeTestContext, type TestContext } from '../helper
 
 let ctx: TestContext;
 let courseId: string;
+let personalCourseId: string;
 let instructor2Token: string;
 let instructor2Id: string;
 
@@ -55,9 +56,21 @@ describe('Courses', () => {
     expect(res.status).toBe(403);
   });
 
-  it('prevents students from creating courses', async () => {
+  it('lets a student create a PERSONAL course (auto-enrolled, owned)', async () => {
     const res = await createCourse(ctx.studentToken, { code: 'STU999' });
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(201);
+    personalCourseId = res.body.course.id;
+    expect(res.body.course.is_personal).toBe(true);
+    expect(res.body.course.owner_id).toBeTruthy();
+    // Owner is auto-enrolled and sees it in their enrolled list.
+    const mine = await request(ctx.app).get('/api/courses').set('Authorization', `Bearer ${ctx.studentToken}`);
+    expect(mine.body.courses.some((c: { id: string }) => c.id === personalCourseId)).toBe(true);
+    // Other students never see someone else's personal course, even browsing all.
+    const other = await request(ctx.app).get('/api/courses?scope=all').set('Authorization', `Bearer ${ctx.student2Token}`);
+    expect(other.body.courses.some((c: { id: string }) => c.id === personalCourseId)).toBe(false);
+    // Direct GET by another student is a 404 (hidden — existence not revealed).
+    const direct = await request(ctx.app).get(`/api/courses/${personalCourseId}`).set('Authorization', `Bearer ${ctx.student2Token}`);
+    expect(direct.status).toBe(404);
   });
 
   it('lets a student enroll and see the course', async () => {

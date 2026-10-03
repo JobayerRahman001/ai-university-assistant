@@ -37,9 +37,9 @@ async function sendViaConsole(message: EmailMessage): Promise<EmailSendResult> {
   return { delivered: false, provider: 'console', devUrl: extractDevUrl(message.text) };
 }
 
-/** Pulls the first https:// URL out of the text body so the dev journey can use it. */
+/** Pulls the first http(s) URL out of the text body so the dev journey can use it. */
 function extractDevUrl(text: string): string | undefined {
-  const match = text.match(/https:\/\/\S+/);
+  const match = text.match(/https?:\/\/\S+/);
   return match ? match[0] : undefined;
 }
 

@@ -34,7 +34,7 @@ import {
   AVATAR_DIR,
 } from '../services/profile.service.js';
 import { sendEmail, verificationEmailBody } from '../services/email.service.js';
-import { badRequest } from '../utils/errors.js';
+import { badRequest, unauthorized } from '../utils/errors.js';
 import fs from 'node:fs';
 import { randomUUID } from 'node:crypto';
 
@@ -200,7 +200,8 @@ export function authRoutes(db: DbAdapter): Router {
     asyncHandler(async (req, res) => {
       const row = await getUserById(db, req.user!.id);
       if (!row || !row.is_active) {
-        throw badRequest('Account not found or deactivated', 'ACCOUNT_MISSING');
+        // Deleted/deactivated accounts invalidate the token → force re-auth.
+        throw unauthorized('Account not found or deactivated. Please sign in again.', 'ACCOUNT_MISSING');
       }
       res.json({ user: serializeUser(row) });
     }),
