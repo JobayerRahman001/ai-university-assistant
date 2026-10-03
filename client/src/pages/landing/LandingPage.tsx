@@ -44,9 +44,13 @@ export default function LandingPage() {
             reads your lecture notes answer questions, generate quizzes, flashcards and study plans.
           </p>
           <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
-            <Link to="/register"><Button size="lg" className="bg-white text-brand-800 hover:bg-brand-50">Create Account <ArrowRight className="h-4 w-4" /></Button></Link>
-            <Link to="/login"><Button size="lg" variant="outline" className="border-white/30 bg-white/10 text-white hover:bg-white/20">Sign In</Button></Link>
-            <a href="#how-it-works"><Button size="lg" variant="ghost" className="text-brand-100 hover:bg-white/10">How It Works</Button></a>
+            <Link to="/register"><Button size="lg" variant="secondary">Create Account <ArrowRight className="h-4 w-4" /></Button></Link>
+            <Link to="/login">
+              <Button size="lg" variant="ghost" className="border border-white/30 !bg-white/10 !text-white hover:!bg-white/20">Sign In</Button>
+            </Link>
+            <a href="#how-it-works">
+              <Button size="lg" variant="ghost" className="!text-brand-100 hover:!bg-white/10">How It Works</Button>
+            </a>
           </div>
           <p className="mt-6 inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-xs text-brand-100">
             <Globe2 className="h-3.5 w-3.5" /> Independent academic productivity platform — works with any university

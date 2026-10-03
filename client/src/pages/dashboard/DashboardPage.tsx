@@ -52,8 +52,8 @@ function SetupPanel({ firstName, emailVerified }: { firstName: string; emailVeri
           (assignments, exams, attendance, CGPA, AI answers) builds on it. Your data is private to your account.
         </p>
         <div className="mt-5 flex flex-wrap gap-2">
-          <Link to="/courses"><Button className="bg-white text-brand-800 hover:bg-brand-50"><Plus className="h-4 w-4" /> Add your first course</Button></Link>
-          <Link to="/grades"><Button variant="outline" className="border-white/30 bg-white/10 text-white hover:bg-white/20">Import academic data</Button></Link>
+          <Link to="/courses"><Button variant="secondary"><Plus className="h-4 w-4" /> Add your first course</Button></Link>
+          <Link to="/grades"><Button variant="ghost" className="border border-white/30 !bg-white/10 !text-white hover:!bg-white/20">Import academic data</Button></Link>
         </div>
         {!emailVerified && (
           <p className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-amber-400/20 px-3 py-1.5 text-xs text-amber-100">

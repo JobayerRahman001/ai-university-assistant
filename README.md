@@ -1,18 +1,30 @@
 # AI University Assistant
 
-A production-quality full-stack academic platform where students manage their university life and interact with an AI assistant that genuinely reads their course materials. Built with React + TypeScript, Node/Express, PostgreSQL (with pgvector) and a real Retrieval-Augmented Generation pipeline.
+An independent, multi-university academic productivity platform where students manage their academic life and interact with an AI assistant that genuinely reads their course materials. Built with React + TypeScript, Node/Express, PostgreSQL (with pgvector) and a real Retrieval-Augmented Generation pipeline.
 
----
+> **Independent platform notice:** AI University Assistant is an independent academic productivity tool and is **not** an official university system. “Independent University, Bangladesh (IUB) — supported university” refers to platform support only; no official IUB integration, records, policies or authorization are claimed. Universities can be added by admins; students can also add their own during onboarding.
+
+## What's new (v2)
+
+- **Multi-university architecture** — `universities` + `programs` tables, university scoping across users/departments/courses/sessions. IUB ships as the first supported university; students can add “Other” universities (community status) at onboarding.
+- **5-step onboarding wizard** — Account → University → Academic info (student ID, program, batch, semester) → Profile preferences (avatar, phone, timezone, study hours) → Complete. Skippable, editable later in Settings.
+- **Email verification** — hashed single-use tokens (24 h expiry), resend with the dev **console provider** (link logged + returned in the API for local testing) or the **Resend** production provider via `EMAIL_*` env vars. Delivery is never faked.
+- **My Academics (self-service)** — students create **personal courses** (auto-enrolled) and manage their own assignments, exams, attendance and grades without any administrator. Clearly separated from demo/institutional data.
+- **CSV import** — grades/courses import with parse → preview → validate (per-row errors, duplicate detection) → confirm; server re-validates everything; no silent overwrites.
+- **“My Academics” AI mode** — answers “What is my CGPA?” strictly from the student's own database rows (deterministic snapshot, works offline; LLM only phrases the answer when configured — it can never invent academic facts).
+- **Admin AI diagnostics** — real provider connection test (1-token ping + test embedding, latency reported), honest “not configured” state, key never exposed.
+- **Full settings & privacy** — profile/academic fields, avatar upload, verification status + resend, password change, privacy explanation, and account deletion (password-confirmed, cascades all personal data).
+- **Empty dashboard setup panel** — new students get guided actions (add course, import CSV, upload material, ask AI) instead of a blank screen.
 
 ## Overview
 
 | Role | What they can do |
 |---|---|
-| **Student** | Dashboard, enroll in courses, track assignments/exams/attendance, CGPA with what-if projections, upload study materials, RAG chat with citations, AI quizzes, flashcards, study plans, notifications, analytics |
-| **Instructor** | Create/manage courses, upload materials to the AI knowledge base, create assignments & exams, record attendance, grade submissions, post announcements, view rosters & course analytics |
-| **Admin** | Manage users/roles, courses, departments, academic sessions, global announcements, system analytics, AI/document monitoring, audit log |
+| **Student** | Onboarding, dashboard setup panel, personal courses + full academic CRUD, CSV import, assignments/exams/attendance/grades, CGPA + what-if, document upload, RAG chat with citations, My-Academics AI mode, quizzes, flashcards, study plans, notifications, search, settings/privacy/account deletion |
+| **Instructor** | Create/manage courses, materials knowledge base, assignments & exams, attendance recording, grading, announcements, rosters & course analytics |
+| **Admin** | Users/roles, courses, departments, sessions, universities & programs, announcements, system analytics, **AI diagnostics**, audit log |
 
-Authorization is enforced on the backend for every endpoint — a student cannot reach admin functionality by changing frontend URLs.
+Authorization is enforced on the backend for every endpoint — cross-user and cross-university isolation is covered by dedicated tests (IDOR attempts return 403/404).
 
 ## Tech stack
 
@@ -125,13 +137,23 @@ The same SQL migrations run on both backends; the driver is selected purely by `
 ## Testing
 
 ```bash
-npm test          # 90 tests: unit + full API integration
+npm test          # 128 tests: unit + full API integration
 ```
 
 - **Unit:** CGPA engine, what-if projections, attendance percentages, grade scale, text cleaning/chunking, local embeddings (determinism, similarity properties), study-plan generator (UTC-safe date math).
-- **API integration:** auth (register/login/password change), RBAC enforcement (student/instructor/admin boundaries, self-role-change guards), courses + enrollment, assignments + submissions + grading with notifications, exams, attendance recording with threshold warnings, grades + deterministic what-if, the full document pipeline (upload → processing → ready → retrieval), RAG chat (course scoping + isolation), quiz generation/attempts/scoring, flashcards, study plans (complete/skip/reschedule), conversations, announcements, notifications, global search, dashboards, analytics, audit logging.
+- **API integration:** auth (register/login/password), email verification (send/verify/reuse/invalid/expired/idempotent), onboarding (IUB selection, programs, other-university flow, mismatched program rejection), profile (fields, free-text program creation, avatar upload + type rejection), personal courses (create/auto-enroll/hidden-from-others), assignments + submissions + grading with notifications, exams, attendance recording with threshold warnings, grades + deterministic what-if, the full document pipeline (upload → processing → ready → retrieval), RAG chat (course scoping + isolation), **cross-user isolation suite** (Student B vs A: courses, assignments, attendance, grades, documents, conversations, RAG retrieval, My-Academics leak checks), **CSV import** (valid/invalid/duplicate skip/update/ownership/template), **AI diagnostics** (admin-only, honest unconfigured state, no key material in responses), **My-Academics mode** (real CGPA answers), quizzes, flashcards, study plans, conversations, announcements, notifications, global search, dashboards, analytics, audit logging, account deletion.
 
-Tests run against isolated in-memory PGlite instances — no external services required.
+## How a student uses the platform
+
+1. Visit the landing page → **Create Account** (email + password; a verification link is sent — in dev it's printed by the server console and returned by the API).
+2. **Onboarding wizard:** select your university (IUB pre-configured, or add another), pick a program (community-suggested — verify with your university), enter student ID/batch/semester, optionally avatar/phone/timezone/study hours.
+3. Verify your email via the link (dev mode opens the link directly).
+4. From the dashboard setup panel: **Add your first course** (or **Import CSV**).
+5. Add assignments/exams, record attendance, set grades — or import them.
+6. **Upload study materials** (PDF/DOCX/PPTX/TXT) — they're extracted, chunked and embedded.
+7. **Ask the AI Assistant** — Course mode answers from your materials with citations; **My Academics** mode answers from your own records.
+8. Generate quizzes, flashcards and study plans from your materials.
+9. Track everything from the dashboard; manage privacy/account in **Settings**.
 
 ## API overview
 
