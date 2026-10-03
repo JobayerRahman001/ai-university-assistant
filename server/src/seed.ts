@@ -24,6 +24,30 @@ const reset = process.argv.includes('--reset');
 const db = await createDatabase();
 await runMigrations(db);
 
+// ─────────────────────────── Universities ───────────────────────────
+// Migration 002 creates the demo university and backfills existing data.
+// IUB is the first supported university: directory-level facts only — the
+// platform never claims official IUB integration, policies or catalogs.
+
+await db.query(
+  `INSERT INTO universities (name, short_name, country, city, status)
+   VALUES ('Independent University, Bangladesh', 'IUB', 'Bangladesh', 'Dhaka', 'active')
+   ON CONFLICT (name) DO NOTHING`,
+);
+await db.query(
+  `INSERT INTO programs (university_id, name, degree_type, is_official)
+   SELECT u.id, v.name, v.degree, false
+   FROM universities u
+   CROSS JOIN (VALUES
+     ('BSc in Computer Science and Engineering (community-suggested)', 'BSc'),
+     ('BSc in Electrical and Electronic Engineering (community-suggested)', 'BSc'),
+     ('BBA (community-suggested)', 'BBA'),
+     ('MBA (community-suggested)', 'MBA')
+   ) AS v(name, degree)
+   WHERE u.name = 'Independent University, Bangladesh'
+   ON CONFLICT (university_id, name) DO NOTHING`,
+);
+
 const existing = await db.query<{ count: number }>("SELECT count(*)::int AS count FROM users WHERE role = 'admin'");
 if (existing.rows[0].count > 0 && !reset) {
   logger.info('Database already seeded. Use `npm run seed -- --reset` to reseed.');
@@ -340,6 +364,13 @@ for (const m of materialFiles) {
   const check = await db.query<{ status: string; chunk_count: number }>('SELECT status, chunk_count FROM documents WHERE id = $1', [doc.rows[0].id]);
   logger.info(`Seeded document "${m.title}" → ${check.rows[0].status} (${check.rows[0].chunk_count} chunks)`);
 }
+
+// Scope everything the seed created to the demo university. IUB students pick
+// their own university during onboarding and are never touched by this.
+await db.query("UPDATE departments SET university_id = (SELECT id FROM universities WHERE name = 'Demo University') WHERE university_id IS NULL");
+await db.query("UPDATE academic_sessions SET university_id = (SELECT id FROM universities WHERE name = 'Demo University') WHERE university_id IS NULL");
+await db.query("UPDATE courses SET university_id = (SELECT id FROM universities WHERE name = 'Demo University') WHERE university_id IS NULL");
+await db.query("UPDATE users SET university_id = (SELECT id FROM universities WHERE name = 'Demo University') WHERE university_id IS NULL");
 
 const finalCounts = await db.query<{ users: number; courses: number; documents: number; chunks: number }>(
   `SELECT (SELECT count(*)::int FROM users) AS users,

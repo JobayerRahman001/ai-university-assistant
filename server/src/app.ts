@@ -8,6 +8,8 @@ import { authRoutes } from './routes/auth.routes.js';
 import { userRoutes } from './routes/users.routes.js';
 import { departmentRoutes } from './routes/departments.routes.js';
 import { sessionRoutes } from './routes/sessions.routes.js';
+import { universityRoutes } from './routes/universities.routes.js';
+import { importRoutes } from './routes/import.routes.js';
 import { courseRoutes } from './routes/courses.routes.js';
 import { assignmentRoutes } from './routes/assignments.routes.js';
 import { examRoutes } from './routes/exams.routes.js';
@@ -55,6 +57,8 @@ export function createApp(db: DbAdapter): express.Express {
   app.use('/api/users', userRoutes(db));
   app.use('/api/departments', departmentRoutes(db));
   app.use('/api/academic-sessions', sessionRoutes(db));
+  app.use('/api/universities', universityRoutes(db));
+  app.use('/api/import', importRoutes(db));
   app.use('/api/courses', courseRoutes(db));
   app.use('/api/assignments', assignmentRoutes(db));
   app.use('/api/exams', examRoutes(db));

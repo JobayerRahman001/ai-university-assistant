@@ -85,7 +85,7 @@ export function universityRoutes(db: DbAdapter): Router {
     asyncHandler(async (req, res) => {
       const existing = await db.query('SELECT id FROM universities WHERE lower(name) = lower($1)', [req.body.name]);
       if (existing.rows.length > 0) throw conflict('A university with this name already exists');
-      const { rows } = await db.query(
+      const { rows } = await db.query<{ id: string }>(
         'INSERT INTO universities (name, short_name, country, city, website, status) VALUES ($1, $2, $3, $4, $5, COALESCE($6, $7)) RETURNING *',
         [req.body.name, req.body.shortName ?? null, req.body.country ?? null, req.body.city ?? null, req.body.website ?? null, req.body.status ?? null, 'active'],
       );
@@ -103,7 +103,7 @@ export function universityRoutes(db: DbAdapter): Router {
     asyncHandler(async (req, res) => {
       const existing = await db.query('SELECT id FROM universities WHERE id = $1', [req.params.id]);
       if (existing.rows.length === 0) throw notFound('University not found');
-      const { rows } = await db.query(
+      const { rows } = await db.query<{ id: string }>(
         `UPDATE universities SET name = COALESCE($1, name), short_name = COALESCE($2, short_name),
            country = COALESCE($3, country), city = COALESCE($4, city), website = COALESCE($5, website),
            status = COALESCE($6, status), updated_at = now()
@@ -132,7 +132,7 @@ export function universityRoutes(db: DbAdapter): Router {
       }
       const dup = await db.query('SELECT id FROM programs WHERE university_id = $1 AND lower(name) = lower($2)', [req.params.id, req.body.name]);
       if (dup.rows.length > 0) throw conflict('This program already exists for the university');
-      const { rows } = await db.query(
+      const { rows } = await db.query<{ id: string }>(
         'INSERT INTO programs (university_id, name, code, degree_type, department_id, is_official) VALUES ($1, $2, $3, $4, $5, COALESCE($6, false)) RETURNING *',
         [req.params.id, req.body.name, req.body.code ?? null, req.body.degreeType ?? null, req.body.departmentId ?? null, req.body.isOfficial ?? null],
       );
