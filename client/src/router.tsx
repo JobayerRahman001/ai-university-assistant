@@ -7,6 +7,9 @@ import type { Role } from './types/index.js';
 
 import LoginPage from './pages/auth/LoginPage.js';
 import RegisterPage from './pages/auth/RegisterPage.js';
+import VerifyEmailPage from './pages/auth/VerifyEmailPage.js';
+import LandingPage from './pages/landing/LandingPage.js';
+import OnboardingPage from './pages/onboarding/OnboardingPage.js';
 import DashboardPage from './pages/dashboard/DashboardPage.js';
 import CoursesPage from './pages/courses/CoursesPage.js';
 import CourseDetailPage from './pages/courses/CourseDetailPage.js';
@@ -28,6 +31,7 @@ import AdminCoursesPage from './pages/admin/AdminCoursesPage.js';
 import AdminDepartmentsPage from './pages/admin/AdminDepartmentsPage.js';
 import AdminSessionsPage from './pages/admin/AdminSessionsPage.js';
 import AdminAnalyticsPage from './pages/admin/AdminAnalyticsPage.js';
+import AdminAIDiagnosticsPage from './pages/admin/AdminAIDiagnosticsPage.js';
 
 function RequireAuth({ children }: { children: ReactNode }) {
   const { user, loading } = useAuth();
@@ -42,18 +46,20 @@ function RequireRole({ roles, children }: { roles: Role[]; children: ReactNode }
   return <>{children}</>;
 }
 
-function HomeRedirect() {
-  const { user, loading } = useAuth();
-  if (loading) return <PageLoader />;
-  if (!user) return <Navigate to="/login" replace />;
-  return <Navigate to="/dashboard" replace />;
-}
-
 export default function AppRoutes() {
   return (
     <Routes>
       <Route path="/login" element={<LoginPage />} />
       <Route path="/register" element={<RegisterPage />} />
+      <Route path="/verify-email" element={<VerifyEmailPage />} />
+      <Route
+        path="/onboarding"
+        element={
+          <RequireAuth>
+            <OnboardingPage />
+          </RequireAuth>
+        }
+      />
       <Route
         element={
           <RequireAuth>
@@ -82,9 +88,18 @@ export default function AppRoutes() {
         <Route path="/admin/departments" element={<RequireRole roles={['admin']}><AdminDepartmentsPage /></RequireRole>} />
         <Route path="/admin/sessions" element={<RequireRole roles={['admin']}><AdminSessionsPage /></RequireRole>} />
         <Route path="/admin/analytics" element={<RequireRole roles={['admin']}><AdminAnalyticsPage /></RequireRole>} />
+        <Route path="/admin/ai" element={<RequireRole roles={['admin']}><AdminAIDiagnosticsPage /></RequireRole>} />
       </Route>
-      <Route path="/" element={<HomeRedirect />} />
-      <Route path="*" element={<HomeRedirect />} />
+      <Route path="/" element={<PublicHome />} />
+      <Route path="*" element={<PublicHome />} />
     </Routes>
   );
+}
+
+/** Unauthenticated visitors see the public landing page; signed-in users go to their dashboard. */
+function PublicHome() {
+  const { user, loading } = useAuth();
+  if (loading) return <PageLoader />;
+  if (user) return <Navigate to="/dashboard" replace />;
+  return <LandingPage />;
 }

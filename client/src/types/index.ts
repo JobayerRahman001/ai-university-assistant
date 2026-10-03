@@ -6,6 +6,8 @@ export interface User {
   fullName: string;
   role: Role;
   isActive?: boolean;
+  emailVerified?: boolean;
+  onboardingCompleted?: boolean;
   createdAt: string;
   studentNumber: string | null;
   departmentId: string | null;
@@ -13,6 +15,62 @@ export interface User {
   enrollmentYear: number | null;
   instructorTitle: string | null;
   office: string | null;
+}
+
+export interface University {
+  id: string;
+  name: string;
+  short_name: string | null;
+  country: string | null;
+  city: string | null;
+  status: string;
+  program_count?: number;
+}
+
+export interface Program {
+  id: string;
+  name: string;
+  code: string | null;
+  degree_type: string | null;
+  is_official: boolean;
+  department_id: string | null;
+  department_name: string | null;
+}
+
+export interface FullProfile extends User {
+  university: { id: string; name: string; shortName: string | null; status: string } | null;
+  department: string | null;
+  program: { id: string; name: string; isOfficial: boolean } | null;
+  batch: string | null;
+  currentSemester: string | null;
+  phone: string | null;
+  timezone: string | null;
+  preferredStudyHours: string | null;
+  onboardingCompletedAt: string | null;
+  emailVerifiedAt: string | null;
+  avatarPath: string | null;
+}
+
+export interface CsvPreviewRow {
+  rowNumber: number;
+  courseCode: string;
+  courseName: string;
+  credits: number;
+  grade: string | null;
+  status: 'valid' | 'error' | 'duplicate';
+  errors: string[];
+}
+
+export interface CsvPreview {
+  rows: CsvPreviewRow[];
+  summary: { total: number; valid: number; errors: number; duplicates: number };
+}
+
+export interface AiDiagnostics {
+  llmConfigured: boolean;
+  chatModel: string | null;
+  embeddingModel: string;
+  baseUrlHost: string | null;
 }
 
 export interface Course {
@@ -30,6 +88,9 @@ export interface Course {
   session_id: string | null;
   session_name: string | null;
   is_current_session: boolean;
+  is_personal?: boolean;
+  owner_id?: string | null;
+  university_id?: string | null;
   created_at: string;
 }
 

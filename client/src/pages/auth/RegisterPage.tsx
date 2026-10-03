@@ -32,7 +32,7 @@ export default function RegisterPage() {
         fullName: form.fullName,
         studentNumber: form.studentNumber || undefined,
       });
-      navigate('/dashboard');
+      navigate('/onboarding');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Registration failed');
     } finally {

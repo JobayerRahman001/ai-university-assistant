@@ -1,6 +1,9 @@
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { BookOpen, ClipboardList, CalendarClock, Percent, GraduationCap, Layers, Sparkles, Megaphone, AlertTriangle, ArrowRight, FolderOpen } from 'lucide-react';
+import {
+  BookOpen, ClipboardList, CalendarClock, Percent, GraduationCap, Layers, Sparkles, Megaphone,
+  AlertTriangle, ArrowRight, FolderOpen, Upload, BarChart3, Plus,
+} from 'lucide-react';
 import { dashboardApi } from '../../api/endpoints.js';
 import { useAuth } from '../../context/AuthContext.js';
 import { Badge, Button, Card, CardBody, CardHeader, EmptyState, ErrorState, PageLoader, ProgressBar, StatCard } from '../../components/ui.js';
@@ -30,11 +33,74 @@ function DeadlineChip({ due }: { due: string }) {
   return <Badge tone="gray">Due {formatDate(due)}</Badge>;
 }
 
+/** Shown to new students with no academic data — never a blank dashboard. */
+function SetupPanel({ firstName, emailVerified }: { firstName: string; emailVerified: boolean; overdueCount?: number }) {
+  const actions = [
+    { to: '/courses', icon: BookOpen, title: 'Add your first course', text: 'Create a personal course with code, title and credits.' },
+    { to: '/grades', icon: BarChart3, title: 'Import academic data', text: 'Upload a CSV of courses and grades — we validate before importing.' },
+    { to: '/assignments', icon: ClipboardList, title: 'Add an assignment', text: 'Track deadlines and progress for your coursework.' },
+    { to: '/exams', icon: CalendarClock, title: 'Add an exam', text: 'Exam dates, rooms and topics with countdowns.' },
+    { to: '/materials', icon: Upload, title: 'Upload study material', text: 'PDFs and lecture notes become searchable by the AI.' },
+    { to: '/assistant', icon: Sparkles, title: 'Ask the AI Assistant', text: 'Questions about your data, answered from your records.' },
+  ];
+  return (
+    <div className="space-y-6">
+      <div className="rounded-2xl bg-gradient-to-br from-brand-700 via-brand-800 to-brand-950 p-8 text-white">
+        <h1 className="text-2xl font-bold">Welcome to your Academic Assistant, {firstName}! 🎓</h1>
+        <p className="mt-2 max-w-2xl text-sm text-brand-100/90">
+          This is your personal academic workspace. Start by adding your first course — everything else
+          (assignments, exams, attendance, CGPA, AI answers) builds on it. Your data is private to your account.
+        </p>
+        <div className="mt-5 flex flex-wrap gap-2">
+          <Link to="/courses"><Button className="bg-white text-brand-800 hover:bg-brand-50"><Plus className="h-4 w-4" /> Add your first course</Button></Link>
+          <Link to="/grades"><Button variant="outline" className="border-white/30 bg-white/10 text-white hover:bg-white/20">Import academic data</Button></Link>
+        </div>
+        {!emailVerified && (
+          <p className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-amber-400/20 px-3 py-1.5 text-xs text-amber-100">
+            <AlertTriangle className="h-3.5 w-3.5" /> Verify your email from Settings → Account to secure your account.
+          </p>
+        )}
+      </div>
+
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {actions.map((a) => (
+          <Link key={a.title} to={a.to}>
+            <Card className="group h-full p-5 transition hover:border-brand-300 hover:shadow-md">
+              <div className="mb-3 inline-flex rounded-lg bg-brand-50 p-2 text-brand-600">
+                <a.icon className="h-5 w-5" />
+              </div>
+              <h3 className="flex items-center gap-1 text-sm font-semibold text-slate-900">
+                {a.title} <ArrowRight className="h-3.5 w-3.5 text-slate-300 transition group-hover:translate-x-0.5 group-hover:text-brand-500" />
+              </h3>
+              <p className="mt-1 text-xs leading-relaxed text-slate-500">{a.text}</p>
+            </Card>
+          </Link>
+        ))}
+      </div>
+
+      <Card>
+        <CardHeader title="Why start with a course?" />
+        <CardBody className="pt-4 text-sm leading-relaxed text-slate-600">
+          Courses connect everything: assignments and exams belong to courses, attendance is tracked per course,
+          grades feed your CGPA, and uploaded materials become searchable by the AI assistant. One course is all it
+          takes to light up your dashboard.
+        </CardBody>
+      </Card>
+    </div>
+  );
+}
+
 // ─────────────────────────── Student ───────────────────────────
 function StudentHome({ data, firstName }: { data: StudentDashboard; firstName: string }) {
   const { data: analytics } = useQuery({ queryKey: ['analytics-student'], queryFn: () => dashboardApi.studentAnalytics() });
+  const { user } = useAuth();
   const gpaTrend = (analytics?.gpaTrend as Array<{ semester_name: string; gpa: number }>) ?? [];
   const completion = (analytics?.assignmentCompletion as Array<{ course_code: string; submitted: number; total: number }>) ?? [];
+
+  // A brand-new student gets a guided setup panel instead of a blank dashboard.
+  if (data.courses.length === 0 && data.gradedCredits === 0) {
+    return <SetupPanel firstName={firstName} emailVerified={user?.emailVerified !== false} overdueCount={data.overdueCount} />;
+  }
 
   return (
     <div className="space-y-6">

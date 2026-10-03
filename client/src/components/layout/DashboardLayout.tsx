@@ -38,6 +38,7 @@ const NAV: NavItem[] = [
   { to: '/admin/departments', label: 'Departments', icon: Building2, roles: ['admin'] },
   { to: '/admin/sessions', label: 'Sessions', icon: Settings, roles: ['admin'] },
   { to: '/admin/analytics', label: 'System Analytics', icon: BarChart3, roles: ['admin'] },
+  { to: '/admin/ai', label: 'AI Diagnostics', icon: Sparkles, roles: ['admin'] },
 ];
 
 function GlobalSearch() {

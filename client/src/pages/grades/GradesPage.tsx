@@ -1,15 +1,17 @@
 import { useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { GraduationCap, Calculator, TrendingUp } from 'lucide-react';
+import { GraduationCap, Calculator, TrendingUp, Upload } from 'lucide-react';
 import { gradesApi, coursesApi } from '../../api/endpoints.js';
 import { useToast } from '../../context/ToastContext.js';
 import { Badge, Button, Card, CardBody, CardHeader, EmptyState, PageHeader, Select, Skeleton, StatCard, TableShell } from '../../components/ui.js';
+import { CsvImportModal } from '../../components/CsvImportModal.js';
 import { ChartBox, TrendLine } from '../../components/Charts.js';
 
 export default function GradesPage() {
   const { toast } = useToast();
   const { data, isLoading } = useQuery({ queryKey: ['grades-me'], queryFn: () => gradesApi.me() });
   const courses = useQuery({ queryKey: ['courses', 'grades'], queryFn: () => coursesApi.list({ scope: 'enrolled' }) });
+  const [importOpen, setImportOpen] = useState(false);
 
   // What-if state: courseId -> hypothetical letter
   const [hypo, setHypo] = useState<Record<string, string>>({});
@@ -32,7 +34,15 @@ export default function GradesPage() {
 
   return (
     <div>
-      <PageHeader title="Grades & CGPA" subtitle="Your transcript, semester GPA trend and what-if projections." />
+      <PageHeader
+        title="Grades & CGPA"
+        subtitle="Your transcript, semester GPA trend and what-if projections."
+        action={
+          <Button variant="outline" onClick={() => setImportOpen(true)}>
+            <Upload className="h-4 w-4" /> Import CSV
+          </Button>
+        }
+      />
 
       <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard label="Cumulative CGPA" value={data.cgpa !== null ? data.cgpa.toFixed(2) : '—'} sub="4.0 scale" icon={<GraduationCap className="h-5 w-5" />} />
@@ -127,6 +137,8 @@ export default function GradesPage() {
           </ChartBox>
         </div>
       )}
+
+      <CsvImportModal open={importOpen} onClose={() => setImportOpen(false)} />
     </div>
   );
 }

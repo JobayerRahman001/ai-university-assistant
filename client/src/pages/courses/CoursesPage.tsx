@@ -5,16 +5,20 @@ import { BookOpen, Plus, Users, Search } from 'lucide-react';
 import { coursesApi } from '../../api/endpoints.js';
 import { useAuth } from '../../context/AuthContext.js';
 import { useToast } from '../../context/ToastContext.js';
-import { Badge, Button, Card, EmptyState, Field, Input, Modal, PageHeader, Select, Skeleton } from '../../components/ui.js';
+import type { Course } from '../../types/index.js';
+import { Badge, Button, Card, ConfirmDialog, EmptyState, Field, Input, Modal, PageHeader, Skeleton } from '../../components/ui.js';
 import { cn } from '../../lib/utils.js';
 
 export default function CoursesPage() {
   const { user } = useAuth();
   const { toast } = useToast();
   const queryClient = useQueryClient();
+  const isStudent = user?.role === 'student';
   const [scope, setScope] = useState<'enrolled' | 'teaching' | 'all'>(user?.role === 'student' ? 'enrolled' : 'teaching');
   const [q, setQ] = useState('');
   const [createOpen, setCreateOpen] = useState(false);
+  const [editing, setEditing] = useState<Course | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<Course | null>(null);
   const [form, setForm] = useState({ code: '', title: '', credits: 3, description: '' });
 
   const { data, isLoading } = useQuery({
@@ -25,12 +29,33 @@ export default function CoursesPage() {
   const create = useMutation({
     mutationFn: () => coursesApi.create({ code: form.code, title: form.title, credits: Number(form.credits), description: form.description }),
     onSuccess: () => {
-      toast('success', 'Course created');
+      toast('success', isStudent ? 'Personal course created — you are enrolled' : 'Course created');
       setCreateOpen(false);
       setForm({ code: '', title: '', credits: 3, description: '' });
       void queryClient.invalidateQueries({ queryKey: ['courses'] });
     },
     onError: (err) => toast('error', err instanceof Error ? err.message : 'Could not create course'),
+  });
+
+  const update = useMutation({
+    mutationFn: (input: { id: string; title: string; description: string; credits: number }) =>
+      coursesApi.update(input.id, { title: input.title, description: input.description || undefined, credits: input.credits }),
+    onSuccess: () => {
+      toast('success', 'Course updated');
+      setEditing(null);
+      void queryClient.invalidateQueries({ queryKey: ['courses'] });
+    },
+    onError: (err) => toast('error', err instanceof Error ? err.message : 'Could not update course'),
+  });
+
+  const removeCourse = useMutation({
+    mutationFn: (id: string) => coursesApi.remove(id),
+    onSuccess: () => {
+      toast('success', 'Course deleted');
+      setDeleteTarget(null);
+      void queryClient.invalidateQueries({ queryKey: ['courses'] });
+    },
+    onError: (err) => toast('error', err instanceof Error ? err.message : 'Could not delete course'),
   });
 
   const enroll = useMutation({
@@ -42,7 +67,7 @@ export default function CoursesPage() {
     onError: (err) => toast('error', err instanceof Error ? err.message : 'Enrollment failed'),
   });
 
-  const canCreate = user?.role === 'instructor' || user?.role === 'admin';
+  const canCreate = isStudent || user?.role === 'instructor' || user?.role === 'admin';
   const courses = data?.courses ?? [];
 
   return (
@@ -54,7 +79,7 @@ export default function CoursesPage() {
           <div className="flex gap-2">
             {canCreate && (
               <Button onClick={() => setCreateOpen(true)}>
-                <Plus className="h-4 w-4" /> New course
+                <Plus className="h-4 w-4" /> {isStudent ? 'Add personal course' : 'New course'}
               </Button>
             )}
           </div>
@@ -105,22 +130,35 @@ export default function CoursesPage() {
       ) : (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {courses.map((course) => (
-            <CourseCard key={course.id} course={course} enrolled={scope === 'enrolled'} onEnroll={() => enroll.mutate(course.id)} enrolling={enroll.isPending} />
+            <CourseCard
+              key={course.id}
+              course={course}
+              enrolled={scope === 'enrolled'}
+              canManage={!!user && !!course.is_personal && course.owner_id === user.id}
+              onEdit={() => {
+                setEditing(course);
+                setForm({ code: course.code, title: course.title, credits: course.credits, description: course.description ?? '' });
+              }}
+              onDelete={() => setDeleteTarget(course)}
+              onEnroll={() => enroll.mutate(course.id)}
+              enrolling={enroll.isPending}
+            />
           ))}
         </div>
       )}
 
-      <Modal open={createOpen} onClose={() => setCreateOpen(false)} title="Create course">
+      <Modal open={createOpen || !!editing} onClose={() => { setCreateOpen(false); setEditing(null); }} title={editing ? 'Edit course' : isStudent ? 'Add personal course' : 'Create course'}>
         <form
           className="space-y-3"
           onSubmit={(e) => {
             e.preventDefault();
-            create.mutate();
+            if (editing) update.mutate({ id: editing.id, title: form.title, description: form.description, credits: Number(form.credits) });
+            else create.mutate();
           }}
         >
           <div className="grid grid-cols-2 gap-3">
-            <Field label="Course code">
-              <Input required value={form.code} onChange={(e) => setForm((f) => ({ ...f, code: e.target.value.toUpperCase() }))} placeholder="CSE313" />
+            <Field label="Course code" hint={editing ? 'Code cannot be changed.' : undefined}>
+              <Input required value={form.code} disabled={!!editing} onChange={(e) => setForm((f) => ({ ...f, code: e.target.value.toUpperCase() }))} placeholder="CSE313" />
             </Field>
             <Field label="Credits">
               <Input type="number" min={1} max={12} required value={form.credits} onChange={(e) => setForm((f) => ({ ...f, credits: Number(e.target.value) }))} />
@@ -132,16 +170,30 @@ export default function CoursesPage() {
           <Field label="Description">
             <Input value={form.description} onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))} placeholder="Short course summary" />
           </Field>
+          {isStudent && !editing && (
+            <p className="rounded-lg bg-brand-50/70 px-3 py-2 text-xs text-brand-800">
+              Personal courses are private to you — perfect for courses your university doesn't manage here. You are enrolled automatically.
+            </p>
+          )}
           <div className="flex justify-end gap-2 pt-2">
-            <Button type="button" variant="outline" onClick={() => setCreateOpen(false)}>
+            <Button type="button" variant="outline" onClick={() => { setCreateOpen(false); setEditing(null); }}>
               Cancel
             </Button>
-            <Button type="submit" loading={create.isPending}>
-              Create
+            <Button type="submit" loading={create.isPending || update.isPending}>
+              {editing ? 'Save changes' : 'Create'}
             </Button>
           </div>
         </form>
       </Modal>
+
+      <ConfirmDialog
+        open={!!deleteTarget}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={() => deleteTarget && removeCourse.mutate(deleteTarget.id)}
+        title="Delete course?"
+        message={`Delete ${deleteTarget?.code} — ${deleteTarget?.title}? Its assignments, exams, attendance, grades and materials are removed too. This cannot be undone.`}
+        loading={removeCourse.isPending}
+      />
     </div>
   );
 }
@@ -154,21 +206,36 @@ function ScopeTab({ active, onClick, children }: { active: boolean; onClick: () 
   );
 }
 
-function CourseCard({ course, enrolled, onEnroll, enrolling }: { course: { id: string; code: string; title: string; credits: number; instructor_name: string | null; session_name: string | null; description: string | null; schedule: { days?: string[]; time?: string; room?: string } | null }; enrolled: boolean; onEnroll: () => void; enrolling: boolean }) {
+function CourseCard({ course, enrolled, canManage, onEdit, onDelete, onEnroll, enrolling }: {
+  course: { id: string; code: string; title: string; credits: number; instructor_name: string | null; session_name: string | null; description: string | null; is_personal?: boolean; owner_id?: string | null; schedule: { days?: string[]; time?: string; room?: string } | null };
+  enrolled: boolean;
+  canManage: boolean;
+  onEdit: () => void;
+  onDelete: () => void;
+  onEnroll: () => void;
+  enrolling: boolean;
+}) {
   return (
     <Card className="group flex flex-col p-5 transition hover:border-brand-300 hover:shadow-md">
       <div className="flex items-start justify-between">
-        <Badge tone="blue">{course.code}</Badge>
-        <span className="text-xs text-slate-400">{course.credits} credits</span>
+        <Badge tone={course.is_personal ? 'purple' : 'blue'}>{course.code}</Badge>
+        <div className="flex items-center gap-2">
+          {course.is_personal && <Badge tone="purple">Personal</Badge>}
+          <span className="text-xs text-slate-400">{course.credits} credits</span>
+        </div>
       </div>
       <Link to={`/courses/${course.id}`} className="mt-2.5 block">
         <h3 className="font-semibold text-slate-900 group-hover:text-brand-700">{course.title}</h3>
       </Link>
       {course.description && <p className="mt-1 line-clamp-2 text-xs text-slate-500">{course.description}</p>}
       <div className="mt-auto space-y-1 pt-3 text-xs text-slate-500">
-        <p className="flex items-center gap-1.5">
-          <Users className="h-3.5 w-3.5 text-slate-400" /> {course.instructor_name ?? 'Instructor TBA'}
-        </p>
+        {course.is_personal ? (
+          <p className="flex items-center gap-1.5 text-purple-600">Private to you · {course.instructor_name ?? 'self-managed'}</p>
+        ) : (
+          <p className="flex items-center gap-1.5">
+            <Users className="h-3.5 w-3.5 text-slate-400" /> {course.instructor_name ?? 'Instructor TBA'}
+          </p>
+        )}
         {course.schedule?.time && (
           <p>
             {course.schedule.days?.join(' · ')} — {course.schedule.time}
@@ -183,7 +250,13 @@ function CourseCard({ course, enrolled, onEnroll, enrolling }: { course: { id: s
             Open course
           </Button>
         </Link>
-        {!enrolled && (
+        {canManage && (
+          <>
+            <Button size="sm" variant="outline" onClick={onEdit}>Edit</Button>
+            <Button size="sm" variant="ghost" className="text-rose-500" onClick={onDelete}>Delete</Button>
+          </>
+        )}
+        {!enrolled && !canManage && (
           <Button size="sm" variant="outline" onClick={onEnroll} loading={enrolling}>
             Enroll
           </Button>

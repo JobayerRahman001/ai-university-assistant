@@ -12,7 +12,8 @@ import { serializeUser } from './auth.service.js';
 // ─────────────────────────── Onboarding ───────────────────────────
 
 export const onboardingSchema = z.object({
-  universityId: z.string().uuid(),
+  universityId: z.string().uuid().optional(),
+  otherUniversityName: z.string().trim().min(3).max(150).optional(),
   departmentId: z.string().uuid().nullable().optional(),
   programId: z.string().uuid().nullable().optional(),
   programName: z.string().trim().max(120).nullable().optional(),
@@ -30,6 +31,17 @@ async function assertUniversityExists(db: DbAdapter, universityId: string) {
   const { rows } = await db.query<{ id: string; status: string }>('SELECT id, status FROM universities WHERE id = $1', [universityId]);
   if (rows.length === 0) throw notFound('University not found');
   return rows[0];
+}
+
+/** "Other university" flow: find-or-create a community university by name. */
+async function resolveOtherUniversity(db: DbAdapter, name: string): Promise<string> {
+  const existing = await db.query<{ id: string }>('SELECT id FROM universities WHERE lower(name) = lower($1)', [name.trim()]);
+  if (existing.rows.length > 0) return existing.rows[0].id;
+  const created = await db.query<{ id: string }>(
+    "INSERT INTO universities (name, status) VALUES ($1, 'community') RETURNING id",
+    [name.trim()],
+  );
+  return created.rows[0].id;
 }
 
 async function resolveProgram(db: DbAdapter, universityId: string, programId?: string | null, programName?: string | null): Promise<string | null> {
@@ -55,15 +67,20 @@ async function resolveProgram(db: DbAdapter, universityId: string, programId?: s
 }
 
 export async function completeOnboarding(db: DbAdapter, userId: string, input: OnboardingInput) {
-  await assertUniversityExists(db, input.universityId);
+  let universityId = input.universityId;
+  if (!universityId && input.otherUniversityName) {
+    universityId = await resolveOtherUniversity(db, input.otherUniversityName);
+  }
+  if (!universityId) throw badRequest('Select a university or enter its name');
+  await assertUniversityExists(db, universityId);
   if (input.departmentId) {
     const dept = await db.query<{ university_id: string | null }>('SELECT university_id FROM departments WHERE id = $1', [input.departmentId]);
     if (dept.rows.length === 0) throw notFound('Department not found');
-    if (dept.rows[0].university_id !== input.universityId) {
+    if (dept.rows[0].university_id !== universityId) {
       throw badRequest('Selected department does not belong to the chosen university');
     }
   }
-  const programId = await resolveProgram(db, input.universityId, input.programId, input.programName);
+  const programId = await resolveProgram(db, universityId, input.programId, input.programName);
 
   await db.transaction(async (tx) => {
     await tx.query(
@@ -71,7 +88,7 @@ export async function completeOnboarding(db: DbAdapter, userId: string, input: O
          preferred_study_hours = COALESCE($4, preferred_study_hours),
          onboarding_completed = true, onboarding_completed_at = now(), updated_at = now()
        WHERE id = $5`,
-      [input.universityId, input.phone ?? null, input.timezone ?? null, input.preferredStudyHours ?? null, userId],
+      [universityId, input.phone ?? null, input.timezone ?? null, input.preferredStudyHours ?? null, userId],
     );
     await tx.query(
       `UPDATE students SET student_number = COALESCE($1, student_number), batch = COALESCE($2, batch),

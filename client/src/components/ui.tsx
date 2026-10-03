@@ -160,6 +160,7 @@ export function ConfirmDialog({
   message,
   confirmLabel = 'Delete',
   loading,
+  children,
 }: {
   open: boolean;
   onClose: () => void;
@@ -168,6 +169,7 @@ export function ConfirmDialog({
   message: string;
   confirmLabel?: string;
   loading?: boolean;
+  children?: ReactNode;
 }) {
   return (
     <Modal open={open} onClose={onClose} title={title}>
@@ -177,6 +179,7 @@ export function ConfirmDialog({
         </div>
         <p className="text-sm text-slate-600">{message}</p>
       </div>
+      {children && <div className="mt-4">{children}</div>}
       <div className="mt-5 flex justify-end gap-2">
         <Button variant="outline" onClick={onClose}>
           Cancel

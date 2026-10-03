@@ -4,22 +4,27 @@ import type {
   Announcement,
   Assignment,
   AttendanceSummary,
+  AiDiagnostics,
   ChatMessageItem,
   Conversation,
   Course,
+  CsvPreview,
   DocumentItem,
   Exam,
   Flashcard,
+  FullProfile,
   GradeReport,
   InstructorDashboard,
   NotificationItem,
   PageMeta,
+  Program,
   Quiz,
   QuizAttemptResult,
   QuizQuestion,
   StudentDashboard,
   StudyPlan,
   StudyTask,
+  University,
   User,
   AiStatus,
 } from '../types/index.js';
@@ -32,10 +37,41 @@ export interface ListResponse<T> {
 // ── auth ──
 export const authApi = {
   login: (email: string, password: string) => post<{ token: string; user: User }>('/api/auth/login', { email, password }),
-  register: (input: { email: string; password: string; fullName: string; studentNumber?: string }) => post<{ token: string; user: User }>('/api/auth/register', input),
+  register: (input: { email: string; password: string; fullName: string; studentNumber?: string }) =>
+    post<{ token: string; user: User; verification?: { devVerificationUrl?: string } }>('/api/auth/register', input),
   me: () => get<{ user: User }>('/api/auth/me'),
   updateMe: (fullName: string) => patch<{ user: User }>('/api/auth/me', { fullName }),
   updatePassword: (currentPassword: string, newPassword: string) => patch('/api/auth/password', { currentPassword, newPassword }),
+  getProfile: () => get<{ user: FullProfile }>('/api/auth/profile'),
+  updateProfile: (input: Partial<Pick<FullProfile, 'fullName' | 'phone' | 'timezone' | 'preferredStudyHours' | 'studentNumber' | 'batch' | 'currentSemester'>> & { programId?: string | null; programName?: string | null }) =>
+    patch<{ user: FullProfile }>('/api/auth/profile', input),
+  completeOnboarding: (input: { universityId?: string; otherUniversityName?: string; programId?: string | null; programName?: string | null; studentNumber?: string; batch?: string; currentSemester?: string; phone?: string; timezone?: string; preferredStudyHours?: string }) =>
+    post<{ user: FullProfile }>('/api/auth/onboarding', input),
+  uploadAvatar: (formData: FormData) => post<{ ok: boolean }>('/api/auth/avatar', formData),
+  sendVerification: () => post<{ ok: boolean; verification: { sent: boolean; devVerificationUrl?: string; error?: string } }>('/api/auth/send-verification'),
+  verifyEmail: (token: string) => get<{ ok: boolean; status: string; email: string }>(`/api/auth/verify-email?token=${encodeURIComponent(token)}`),
+  deleteAccount: (password: string) => post('/api/auth/account/delete', { password }),
+};
+
+// ── universities & programs ──
+export const universitiesApi = {
+  list: (includeDemo = false) =>
+    get<{ universities: University[] }>(`/api/universities${includeDemo ? '?includeDemo=true' : ''}`),
+  programs: (universityId: string) => get<{ programs: Program[] }>(`/api/universities/${universityId}/programs`),
+};
+
+// ── CSV import ──
+export const importApi = {
+  preview: (csv: string) => post<CsvPreview>('/api/import/grades/preview', { csv }),
+  confirm: (csv: string, mode: 'skip' | 'update') =>
+    post<{ created: number; gradesSet: number; skipped: number; errors: string[] }>('/api/import/grades/confirm', { csv, mode }),
+  templateUrl: '/api/import/grades/template',
+};
+
+// ── AI diagnostics (admin) ──
+export const aiAdminApi = {
+  diagnostics: () => get<AiDiagnostics>('/api/ai/diagnostics'),
+  testConnection: () => post<{ ok: boolean; reason?: string; chatOk?: boolean; embeddingOk?: boolean; embeddingProvider?: string; latencyMs?: number; error?: string; testedAt: string }>('/api/ai/diagnostics/test'),
 };
 
 // ── dashboard & analytics ──

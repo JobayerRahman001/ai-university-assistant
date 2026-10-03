@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { Plus, MessageSquare, Trash2, Pencil, Send, Sparkles, GraduationCap, Compass, BookOpen } from 'lucide-react';
+import { Plus, MessageSquare, Trash2, Pencil, Send, Sparkles, GraduationCap, Compass, BookOpen, UserRound } from 'lucide-react';
 import { aiApi, coursesApi } from '../../api/endpoints.js';
 import { streamChat } from '../../api/client.js';
 import { useToast } from '../../context/ToastContext.js';
@@ -11,12 +11,13 @@ import { Badge, Button, Input, Modal, Spinner } from '../../components/ui.js';
 import { cn } from '../../lib/utils.js';
 import type { ChatMessageItem, ChatSource } from '../../types/index.js';
 
-type Mode = 'general' | 'course' | 'study';
+type Mode = 'general' | 'course' | 'study' | 'mine';
 
 const MODES: Array<{ key: Mode; label: string; icon: typeof Compass; description: string }> = [
   { key: 'general', label: 'General', icon: Compass, description: 'University-wide academic questions' },
   { key: 'course', label: 'Course', icon: BookOpen, description: 'Grounded strictly in one course\'s materials' },
   { key: 'study', label: 'Study coach', icon: GraduationCap, description: 'Revision strategies and exam prep' },
+  { key: 'mine', label: 'My Academics', icon: UserRound, description: 'Answers about YOUR courses, CGPA, deadlines — from your own data' },
 ];
 
 export default function AssistantPage() {
@@ -216,14 +217,18 @@ export default function AssistantPage() {
                   ? 'Ask about the selected course — answers come from your uploaded lecture notes with citations.'
                   : mode === 'study'
                     ? 'Plan your revision, build memory strategies and prepare for exams.'
-                    : 'Ask anything about your academic life — courses, deadlines, concepts.'}
+                    : mode === 'mine'
+                      ? 'Ask about YOUR academic data — CGPA, credits, deadlines, attendance. Built from your own records.'
+                      : 'Ask anything about your academic life — courses, deadlines, concepts.'}
               </p>
               <div className="mt-5 grid max-w-lg grid-cols-1 gap-2 sm:grid-cols-2">
                 {(mode === 'course'
                   ? ['Explain lexical analysis according to my lecture notes', 'What topics does the midterm cover?']
                   : mode === 'study'
                     ? ['Help me plan revision for my compiler exam', 'How do I remember complex algorithms?']
-                    : ['How should I balance assignments and exam prep?', 'Explain the difference between NFA and DFA']
+                    : mode === 'mine'
+                      ? ['What is my CGPA and how many credits have I completed?', 'What assignments are due this week?']
+                      : ['How should I balance assignments and exam prep?', 'Explain the difference between NFA and DFA']
                 ).map((s) => (
                   <button
                     key={s}
@@ -286,7 +291,7 @@ export default function AssistantPage() {
             <Input
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder={mode === 'course' ? 'Ask about the selected course…' : 'Ask anything…'}
+              placeholder={mode === 'course' ? 'Ask about the selected course…' : mode === 'mine' ? 'Ask about your academic data…' : 'Ask anything…'}
               disabled={streaming}
               className="h-10"
             />
