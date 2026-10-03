@@ -4,8 +4,7 @@ import path from 'node:path';
 import fs from 'node:fs/promises';
 import type { DbAdapter } from '../db/adapter.js';
 import { config } from '../config.js';
-import { badRequest, notFound, unauthorized, conflict } from '../utils/errors.js';
-import { verifyPassword } from '../utils/password.js';
+import { badRequest, notFound, unauthorized, conflict } from '../utils/errors.js';import { verifyPassword } from '../utils/password.js';
 import type { UserRow } from './auth.service.js';
 import { serializeUser } from './auth.service.js';
 
@@ -81,6 +80,17 @@ export async function completeOnboarding(db: DbAdapter, userId: string, input: O
     }
   }
   const programId = await resolveProgram(db, universityId, input.programId, input.programName);
+
+  // Student IDs are globally unique — surface a friendly conflict instead of a 500.
+  if (input.studentNumber) {
+    const taken = await db.query(
+      'SELECT user_id FROM students WHERE student_number = $1 AND user_id != $2',
+      [input.studentNumber, userId],
+    );
+    if (taken.rows.length > 0) {
+      throw conflict('This student ID is already linked to another account', 'STUDENT_NUMBER_TAKEN');
+    }
+  }
 
   await db.transaction(async (tx) => {
     await tx.query(
